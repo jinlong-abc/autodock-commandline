@@ -73,4 +73,4 @@ print("All ligands have been converted to pdbqt format.")
 
 
 
-# /home/wjl/chimera/lib/python2.7/site-packages/AutoDockTools/Utilities24/prepare_receptor4.py
+# ./chimera/lib/python2.7/site-packages/AutoDockTools/Utilities24/prepare_receptor4.py
