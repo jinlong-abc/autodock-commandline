@@ -1,117 +1,207 @@
-step1：提取蛋白和配体pdb文件到相应文件夹，将ligand转化为pdbqt格式。  
-step2_1：使用ambertools的pdb4amber软件规范化pdb文件  
-step2_2：使用vina的prepare_receptor4.py准备蛋白配体为pdbqt  
-step2_3：扰动了配体的构象和坐标  
-step3：设置对接盒子中心和大小开始全局盲对接  
-step4：全局盲对接结果分析，提取配体周围8埃的氨基酸为口袋  
-  
-备注：  
-1、预处理蛋白PDB文件  
-①使用 pdb4amber 清理PDB文件中的交替构象和重复原子，并将H原子删除，根据力场形成新的H原子命名：  
-/data/miniconda3/envs/ambertools/bin/pdb4amber -i 1a30.pdb -o receptor_clean.pdb --nohyd  
-②在PDB文件中删除所有HXT和OXT原子，让tLEAP自动添加:  
-grep -v ' HXT ' receptor_clean.pdb | grep -v ' OXT ' > 1a30.pdb  
-  
-/data/miniconda3/envs/ambertools/bin/pdb4amber -h  
-
 # 🧬 AutoDocking Pipeline
 
-**Protein–Ligand Automatic Preprocessing, Blind Docking & Pocket Extraction**
+**Automated Protein–Ligand Preprocessing, Blind Docking, and Pocket Extraction**
 
-本项目提供了一套从 **蛋白/配体预处理 → 构象扰动 → 全局盲对接 → 结合口袋识别** 的自动化流程脚本，可用于快速构建批量对接任务，生成用于分析的对接结果与结合口袋残基。
+This repository provides a **fully automated pipeline** for protein–ligand docking, covering:
 
----
+> **structure cleaning → ligand preparation → conformational perturbation → global blind docking → binding pocket extraction**
 
-## 🔧 功能 Features
-
-* 自动提取蛋白与配体 PDB 文件
-* 配体自动转化为 **PDBQT**
-* 使用 `pdb4amber` 清洗蛋白结构：
-
-  * 删除交替构象
-  * 删除重复原子
-  * 删除 H 原子并重新命名
-* 使用 `prepare_receptor4.py` 生成用于 Vina 的标准化 **pdbqt**
-* 配体构象与坐标扰动（增加对接搜索空间）
-* 自动设置盲对接搜索盒（全局扫描）
-* 全局对接结果分析
-* 自动提取“配体 8 Å 内的氨基酸残基”作为结合口袋
+It is designed for **large-scale docking**, **method development**, and **downstream binding site analysis**.
 
 ---
 
-## 📦 环境依赖 Environment
+## ✨ Features
 
-建议使用 Conda 安装以下软件：
+* 📂 Automatic organization of protein and ligand files
+* 🧹 Protein structure cleanup using **AmberTools / pdb4amber**
 
-| 软件                | 用途                                               |
-| ----------------- | ------------------------------------------------ |
-| **AmberTools**    | 使用 `pdb4amber` 清理并标准化 PDB                        |
-| **AutoDockTools** | 使用 `prepare_receptor4.py` 和 `prepare_ligand4.py` |
-| **AutoDock Vina** | 进行全局盲对接                                          |
-| **Python 3.8+**   | 运行自动化脚本                                          |
-
----
-
-# 📘 使用流程 Workflow
-
-下面是完整的自动化流程说明，与脚本处理逻辑一致。
+  * Removal of alternate conformations
+  * Removal of duplicated atoms
+  * Hydrogen stripping and force-field–consistent renaming
+* 🔄 Conversion of proteins and ligands to **PDBQT** format (AutoDock-compatible)
+* 🎲 Optional ligand coordinate & conformational perturbation
+* 📦 Automatic generation of **global blind docking boxes**
+* ⚡ Batch docking using **AutoDock Vina**
+* 🔍 Post-docking analysis
+* 🧬 Automatic extraction of **binding pocket residues (within 8 Å of ligand)**
 
 ---
 
-## **Step 1：提取蛋白与配体并转为 pdbqt**
+## 🧪 Software Requirements
 
-将蛋白与配体放入指定文件夹，如：
+We recommend installing all dependencies via **Conda**.
 
+| Software             | Purpose                                 |
+| -------------------- | --------------------------------------- |
+| **AmberTools**       | Protein structure cleanup (`pdb4amber`) |
+| **AutoDockTools**    | PDB → PDBQT conversion                  |
+| **AutoDock Vina**    | Blind docking                           |
+| **smina** (optional) | Alternative docking/scoring             |
+| **idock** (optional) | GPU-accelerated docking                 |
+| **Python ≥ 3.8**     | Pipeline scripts                        |
+| **RDKit** (optional) | Ligand perturbation                     |
+
+---
+
+## 🔧 Environment Setup
+
+### 1️⃣ Create Conda Environment
+
+```bash
+conda create -n docking_env python=3.9
+conda activate docking_env
 ```
-clean_proteins/
-ligands/
+
+### 2️⃣ Install Docking Engines
+
+```bash
+conda install -c bioconda autodock-vina
+conda install -c bioconda smina
+conda install -c bioconda idock
 ```
 
-配体自动生成 pdbqt：
+Verify installation:
 
+```bash
+vina --version
+smina --version
+idock --version
 ```
+
+All three tools can coexist in the **same Conda environment**.
+
+---
+
+### 🔋 GPU Acceleration (Optional)
+
+* **Vina** and **smina**: CPU only
+* **idock**: supports GPU (CUDA)
+
+To build GPU-enabled idock:
+
+```bash
+git clone https://github.com/HongjianLi/idock.git
+cd idock
+mkdir build && cd build
+cmake .. -DUSE_CUDA=ON
+make -j
+```
+
+Place the compiled `idock` binary into the Conda environment `bin/` directory.
+
+---
+
+## 📁 Recommended Directory Structure
+
+```text
+project_root/
+├── clean_proteins/
+├── ligands/
+├── ligands_pdbqt/
+├── docking_results/
+├── pockets/
+├── scripts/
+│   ├── step2_1_clean_protein_2.sh
+│   ├── step2_2_clean_proteins_to_pdbqt.py
+│   ├── step2_3_ligand_random.py
+│   ├── step3_docking_batch.py
+│   └── step4_pocket_extraction.py
+└── README.md
+```
+
+---
+
+## 🚀 Workflow Overview
+
+### **Step 1 — Protein & Ligand Preparation**
+
+* Place protein PDB files in `clean_proteins/`
+* Place ligand PDB files in `ligands/`
+
+Convert ligands to PDBQT:
+
+```bash
 prepare_ligand4.py -l ligand.pdb -o ligand.pdbqt
 ```
 
 ---
 
-## **Step 2：PDB 文件预处理与标准化**
+### **Step 2 — Protein PDB Cleanup & Standardization**
 
-### **Step 2.1 使用 pdb4amber 规范蛋白 PDB**
+#### **Step 2.1 — Clean Protein with pdb4amber**
 
-清理交替构象、重复原子、删除 H：
+Removes alternate conformations, duplicated atoms, and hydrogens:
 
 ```bash
-./autodock-commandiline/step2_1_clean_protein_2.sh
+pdb4amber -i 1a30.pdb -o receptor_clean.pdb --nohyd
 ```
 
+Remove terminal atoms for proper re-construction by `tleap`:
 
-## **Step 2.2 将蛋白转为 pdbqt**
-
-step2_2_clean_proteins_to_pdbqt.py
-
----
-
-## **Step 2.3 配体构象与坐标扰动（可选）**
-
-脚本会随机扰动配体坐标，提高盲对接搜索范围。
-
-例如使用 RDKit 进行构象扰动：
-
+```bash
+grep -v ' HXT ' receptor_clean.pdb | grep -v ' OXT ' > 1a30_clean.pdb
 ```
-step2_3_ligand_random.py
+
+Automated version:
+
+```bash
+./scripts/step2_1_clean_protein_2.sh
 ```
 
 ---
 
-## **Step 3：设置盲对接盒子并运行 vina**
+#### **Step 2.2 — Convert Protein to PDBQT**
 
-脚本自动根据蛋白边界计算全局搜索盒，或通过用户指定中心和大小：
-
+```bash
+python scripts/step2_2_clean_proteins_to_pdbqt.py
 ```
-step3_docking_batch.py
+
+Uses `prepare_receptor4.py` internally.
+
+---
+
+### **Step 2.3 — Ligand Conformation & Coordinate Perturbation (Optional)**
+
+To enlarge the search space for blind docking, ligand coordinates and conformations can be randomly perturbed (e.g., via RDKit):
+
+```bash
+python scripts/step2_3_ligand_random.py
 ```
 
 ---
 
-## **Step 4：分析对接结果并提取结合口袋**
+### **Step 3 — Global Blind Docking**
+
+* Automatically computes docking box based on protein bounding box
+* Or uses user-defined box center and size
+
+Batch docking with Vina:
+
+```bash
+python scripts/step3_docking_batch.py
+```
+
+---
+
+### **Step 4 — Docking Analysis & Pocket Extraction**
+
+* Analyze docking poses
+* Extract residues within **8 Å** of docked ligand
+* Output binding pocket residues for downstream analysis
+
+```bash
+python scripts/step4_pocket_extraction.py
+```
+
+---
+
+## 📌 Notes & Best Practices
+
+* Protein preprocessing **strongly affects docking quality**
+* Blind docking is computationally expensive — consider GPU idock for large datasets
+* Ligand perturbation is recommended for unbiased pocket discovery
+* Extracted pockets can be used for:
+
+  * Focused redocking
+  * Pocket similarity analysis
+  * Machine learning datasets
